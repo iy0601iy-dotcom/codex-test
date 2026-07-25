@@ -1,11 +1,189 @@
-<!DOCTYPE html>
-<html lang="ja">
+<!doctype html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hello World</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#020207">
+  <title>Codex Connected — Neon Particle Field</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      background: #020207;
+    }
+
+    * { box-sizing: border-box; }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #020207;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background: #020207;
+    }
+  </style>
 </head>
 <body>
-  <h1>Hello World</h1>
+  <canvas id="neon-field" width="1920" height="1080" aria-label="Animated neon particle field with the words Codex Connected">
+    Codex Connected
+  </canvas>
+
+  <script>
+    (() => {
+      const canvas = document.querySelector('#neon-field');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const WIDTH = canvas.width;
+      const HEIGHT = canvas.height;
+      const PARTICLE_COUNT = 88;
+      const CONNECTION_DISTANCE = 125;
+      const TAU = Math.PI * 2;
+      const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      class Particle {
+        constructor(index) {
+          this.x = Math.random() * WIDTH;
+          this.y = Math.random() * HEIGHT;
+          const angle = Math.random() * TAU;
+          const speed = reduceMotion ? 0.08 : 0.35 + Math.random() * 0.7;
+          this.vx = Math.cos(angle) * speed;
+          this.vy = Math.sin(angle) * speed;
+          this.radius = 2.1 + Math.random() * 3.1;
+          this.hue = (index * 137.508 + Math.random() * 25) % 360;
+          this.phase = Math.random() * TAU;
+        }
+
+        update() {
+          this.x += this.vx;
+          this.y += this.vy;
+
+          if (this.x <= this.radius || this.x >= WIDTH - this.radius) {
+            this.vx *= -1;
+            this.x = Math.max(this.radius, Math.min(WIDTH - this.radius, this.x));
+          }
+          if (this.y <= this.radius || this.y >= HEIGHT - this.radius) {
+            this.vy *= -1;
+            this.y = Math.max(this.radius, Math.min(HEIGHT - this.radius, this.y));
+          }
+        }
+
+        draw(time) {
+          const pulse = 0.78 + Math.sin(time * 0.002 + this.phase) * 0.22;
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.radius * pulse, 0, TAU);
+          ctx.shadowBlur = 18;
+          ctx.shadowColor = `hsl(${this.hue} 100% 64%)`;
+          ctx.fillStyle = `hsl(${this.hue} 100% 72%)`;
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, Math.max(0.8, this.radius * 0.38), 0, TAU);
+          ctx.shadowBlur = 4;
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+        }
+      }
+
+      const particles = Array.from(
+        { length: PARTICLE_COUNT },
+        (_, index) => new Particle(index)
+      );
+
+      function drawBackdrop(time) {
+        ctx.fillStyle = '#020207';
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        const aura = ctx.createRadialGradient(
+          WIDTH / 2, HEIGHT / 2, 0,
+          WIDTH / 2, HEIGHT / 2, WIDTH * 0.48
+        );
+        aura.addColorStop(0, `hsla(${205 + Math.sin(time * 0.00025) * 20} 100% 50% / .08)`);
+        aura.addColorStop(0.42, 'rgba(113, 0, 255, .035)');
+        aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = aura;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      }
+
+      function drawConnections() {
+        ctx.lineWidth = 0.8;
+        ctx.globalCompositeOperation = 'lighter';
+
+        for (let i = 0; i < particles.length; i += 1) {
+          for (let j = i + 1; j < particles.length; j += 1) {
+            const a = particles[i];
+            const b = particles[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const distance = Math.hypot(dx, dy);
+
+            if (distance < CONNECTION_DISTANCE) {
+              const opacity = (1 - distance / CONNECTION_DISTANCE) * 0.72;
+              const gradient = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+              gradient.addColorStop(0, `hsla(${a.hue} 100% 68% / ${opacity})`);
+              gradient.addColorStop(1, `hsla(${b.hue} 100% 68% / ${opacity})`);
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.strokeStyle = gradient;
+              ctx.shadowColor = `hsla(${(a.hue + b.hue) / 2} 100% 60% / ${opacity})`;
+              ctx.shadowBlur = 10;
+              ctx.stroke();
+            }
+          }
+        }
+
+        ctx.globalCompositeOperation = 'source-over';
+      }
+
+      function drawTitle(time) {
+        const centerX = WIDTH / 2;
+        const centerY = HEIGHT / 2;
+        const pulse = 17 + Math.sin(time * 0.0018) * 5;
+
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '600 78px "Arial Narrow", "Helvetica Neue", sans-serif';
+        ctx.letterSpacing = '8px';
+        ctx.shadowColor = '#00eaff';
+        ctx.shadowBlur = pulse + 18;
+        ctx.strokeStyle = 'rgba(0, 229, 255, .7)';
+        ctx.lineWidth = 2;
+        ctx.strokeText('Codex Connected', centerX, centerY);
+        ctx.shadowBlur = pulse;
+        ctx.fillStyle = '#eaffff';
+        ctx.fillText('Codex Connected', centerX, centerY);
+
+        ctx.font = '500 18px "Helvetica Neue", sans-serif';
+        ctx.letterSpacing = '10px';
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = 'rgba(116, 245, 255, .72)';
+        ctx.fillText('SIGNAL  /  ACTIVE', centerX, centerY + 74);
+        ctx.restore();
+      }
+
+      function animate(time = 0) {
+        drawBackdrop(time);
+        particles.forEach((particle) => particle.update());
+        drawConnections();
+        particles.forEach((particle) => particle.draw(time));
+        drawTitle(time);
+        requestAnimationFrame(animate);
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
 </body>
 </html>
